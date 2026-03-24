@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ScanPro — Document Scanner</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f; --surface: #111118; --surface2: #1a1a24; --border: #2a2a3a;
+    --accent: #00e5ff; --accent2: #7c3aed; --accent3: #f59e0b;
+    --text: #f0f0f8; --text-muted: #6b6b8a;
+    --success: #10b981; --danger: #ef4444; --glow: 0 0 30px rgba(0,229,255,0.15);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; min-height: 100vh; overflow-x: hidden; }
+  body::before { content: ''; position: fixed; inset: 0; background-image: linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none; z-index: 0; }
+  .container { max-width: 1100px; margin: 0 auto; padding: 0 24px; position: relative; z-index: 1; }
+  header { padding: 28px 0 20px; border-bottom: 1px solid var(--border); margin-bottom: 28px; }
+  .header-inner { display: flex; align-items: center; justify-content: space-between; }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 40px; height: 40px; background: linear-gradient(135deg, var(--accent), var(--accent2)); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; box-shadow: var(--glow); }
+  .logo-text { font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+  .logo-text span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .api-status { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); transition: background 0.3s; }
+  .status-dot.online { background: var(--success); box-shadow: 0 0 6px var(--success); }
+  .status-dot.offline { background: var(--danger); }
+  .badge { background: var(--surface2); border: 1px solid var(--border); color: var(--text-muted); font-size: 11px; padding: 4px 10px; border-radius: 20px; letter-spacing: 1px; text-transform: uppercase; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 4px; width: fit-content; }
+  .tab-btn { background: none; border: none; color: var(--text-muted); padding: 8px 20px; border-radius: 7px; font-family: 'DM Mono', monospace; font-size: 12px; cursor: pointer; transition: all 0.2s; letter-spacing: 0.5px; }
+  .tab-btn.active { background: var(--surface2); color: var(--accent); border: 1px solid var(--border); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* Hero */
+  .hero { text-align: center; margin-bottom: 32px; }
+  .hero h1 { font-family: 'Syne', sans-serif; font-size: clamp(28px, 4vw, 46px); font-weight: 800; line-height: 1.1; letter-spacing: -1px; margin-bottom: 10px; }
+  .hero h1 .highlight { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .hero p { color: var(--text-muted); font-size: 14px; max-width: 400px; margin: 0 auto; line-height: 1.7; }
+
+  /* Workspace */
+  .workspace { display: grid; grid-template-columns: 1fr 300px; gap: 20px; align-items: start; }
+  @media (max-width: 768px) { .workspace { grid-template-columns: 1fr; } }
+
+  /* Upload zone */
+  .upload-zone { border: 2px dashed var(--border); border-radius: 16px; background: var(--surface); padding: 60px 40px; text-align: center; cursor: pointer; transition: all 0.3s; position: relative; overflow: hidden; }
+  .upload-zone::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(0,229,255,0.04), transparent 70%); opacity: 0; transition: opacity 0.3s; }
+  .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); box-shadow: var(--glow); }
+  .upload-zone:hover::before, .upload-zone.drag-over::before { opacity: 1; }
+  .upload-icon { font-size: 48px; margin-bottom: 16px; display: block; animation: float 3s ease-in-out infinite; }
+  @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+  .upload-zone h3 { font-family: 'Syne', sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+  .upload-zone p { color: var(--text-muted); font-size: 13px; margin-bottom: 20px; }
+  .btn-upload { display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; padding: 12px 24px; border-radius: 8px; font-family: 'DM Mono', monospace; font-size: 13px; cursor: pointer; transition: all 0.2s; }
+  .btn-upload:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,229,255,0.3); }
+  #fileInput { display: none; }
+
+  /* Preview */
+  .preview-area { display: none; flex-direction: column; gap: 14px; }
+  .preview-area.visible { display: flex; }
+  .preview-header { display: flex; align-items: center; justify-content: space-between; }
+  .preview-label { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); }
+  .btn-reset { background: none; border: 1px solid var(--border); color: var(--text-muted); padding: 4px 12px; border-radius: 6px; font-family: 'DM Mono', monospace; font-size: 12px; cursor: pointer; transition: all 0.2s; }
+  .btn-reset:hover { border-color: var(--danger); color: var(--danger); }
+  .canvas-wrap { border-radius: 12px; overflow: hidden; background: var(--surface2); border: 1px solid var(--border); position: relative; }
+  canvas { display: block; width: 100%; height: auto; max-height: 480px; object-fit: contain; }
+  .processing-overlay { position: absolute; inset: 0; background: rgba(10,10,15,0.85); flex-direction: column; align-items: center; justify-content: center; gap: 12px; display: none; }
+  .processing-overlay.active { display: flex; }
+  .spinner { width: 40px; height: 40px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .processing-text { font-size: 13px; color: var(--accent); letter-spacing: 1px; }
+  .stats { display: flex; gap: 10px; }
+  .stat { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center; }
+  .stat-value { font-family: 'Syne', sans-serif; font-size: 15px; font-weight: 700; color: var(--accent); }
+  .stat-label { font-size: 10px; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; margin-top: 2px; }
+
+  /* Panel */
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; position: sticky; top: 20px; }
+  .panel-title { font-family: 'Syne', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+  .mode-indicator { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 11px; color: var(--text-muted); margin-bottom: 14px; display: flex; align-items: center; gap: 7px; }
+  .mode-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .mode-dot.green { background: var(--success); box-shadow: 0 0 6px var(--success); }
+  .mode-dot.yellow { background: var(--accent3); }
+  .presets { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-bottom: 18px; }
+  .preset-btn { background: var(--surface2); border: 1px solid var(--border); color: var(--text); padding: 9px 8px; border-radius: 8px; font-family: 'DM Mono', monospace; font-size: 11px; cursor: pointer; transition: all 0.2s; text-align: center; }
+  .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .preset-btn.active { background: linear-gradient(135deg, rgba(0,229,255,0.15), rgba(124,58,237,0.15)); border-color: var(--accent); color: var(--accent); }
+  .control-group { margin-bottom: 14px; }
+  .control-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 7px; }
+  .control-value { color: var(--accent); font-weight: 500; }
+  input[type="range"] { width: 100%; height: 4px; background: var(--border); border-radius: 2px; outline: none; appearance: none; cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 8px rgba(0,229,255,0.5); }
+  .divider { height: 1px; background: var(--border); margin: 14px 0; }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
+  .toggle-label { font-size: 12px; color: var(--text-muted); }
+  .toggle { position: relative; width: 36px; height: 20px; }
+  .toggle input { display: none; }
+  .toggle-slider { position: absolute; inset: 0; background: var(--border); border-radius: 10px; cursor: pointer; transition: 0.3s; }
+  .toggle-slider::before { content: ''; position: absolute; width: 14px; height: 14px; background: #fff; border-radius: 50%; top: 3px; left: 3px; transition: 0.3s; }
+  .toggle input:checked + .toggle-slider { background: var(--accent); }
+  .toggle input:checked + .toggle-slider::before { transform: translateX(16px); }
+  .btn-enhance { width: 100%; background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; border: none; padding: 12px; border-radius: 10px; font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.3s; letter-spacing: 0.5px; margin-bottom: 8px; }
+  .btn-enhance:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0,229,255,0.3); }
+  .btn-enhance:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn-download { width: 100%; background: var(--surface2); color: var(--accent3); border: 1px solid var(--accent3); padding: 12px; border-radius: 10px; font-family: 'Syne', sans-serif; font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.3s; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .btn-download:hover { background: var(--accent3); color: #000; transform: translateY(-2px); }
+  .btn-download:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+  .pages-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; max-height: 160px; overflow-y: auto; }
+  .page-item { display: flex; align-items: center; gap: 8px; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 11px; color: var(--text-muted); cursor: pointer; }
+  .page-thumb { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; }
+  .page-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page-remove { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 16px; line-height: 1; transition: color 0.2s; }
+  .page-remove:hover { color: var(--danger); }
+  .btn-add-page { width: 100%; background: none; border: 1px dashed var(--border); color: var(--text-muted); padding: 8px; border-radius: 8px; font-family: 'DM Mono', monospace; font-size: 11px; cursor: pointer; transition: all 0.2s; margin-bottom: 12px; }
+  .btn-add-page:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* History */
+  .history-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .history-title { font-family: 'Syne', sans-serif; font-size: 22px; font-weight: 800; }
+  .history-actions { display: flex; gap: 8px; }
+  .btn-sm { background: var(--surface); border: 1px solid var(--border); color: var(--text-muted); padding: 7px 14px; border-radius: 7px; font-family: 'DM Mono', monospace; font-size: 11px; cursor: pointer; transition: all 0.2s; }
+  .btn-sm:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-sm.danger:hover { border-color: var(--danger); color: var(--danger); }
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; text-align: center; }
+  .stat-card-value { font-family: 'Syne', sans-serif; font-size: 26px; font-weight: 800; color: var(--accent); }
+  .stat-card-label { font-size: 10px; color: var(--text-muted); letter-spacing: 1px; text-transform: uppercase; margin-top: 4px; }
+  .search-box { width: 100%; background: var(--surface); border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-family: 'DM Mono', monospace; font-size: 13px; outline: none; margin-bottom: 14px; transition: border-color 0.2s; }
+  .search-box:focus { border-color: var(--accent); }
+  .history-list { display: flex; flex-direction: column; gap: 10px; }
+  .history-item { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 14px; transition: border-color 0.2s; }
+  .history-item:hover { border-color: var(--accent); }
+  .history-item-icon { width: 42px; height: 42px; background: linear-gradient(135deg, rgba(0,229,255,0.1), rgba(124,58,237,0.1)); border: 1px solid var(--border); border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .history-item-info { flex: 1; min-width: 0; }
+  .history-item-name { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history-item-meta { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+  .history-item-actions { display: flex; gap: 7px; flex-shrink: 0; }
+  .empty-state { text-align: center; padding: 50px 20px; color: var(--text-muted); }
+  .empty-state .empty-icon { font-size: 44px; margin-bottom: 12px; }
+  .loading-state { text-align: center; padding: 40px; color: var(--text-muted); font-size: 13px; }
+
+  /* Toast */
+  .toast { position: fixed; bottom: 24px; right: 24px; background: var(--surface2); border: 1px solid var(--success); color: var(--success); padding: 12px 20px; border-radius: 10px; font-size: 13px; transform: translateY(80px); opacity: 0; transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); z-index: 100; }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.error { border-color: var(--danger); color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">📄</div>
+        <div class="logo-text">Scan<span>Pro</span></div>
+      </div>
+      <div class="header-right">
+        <div class="api-status">
+          <div class="status-dot" id="statusDot"></div>
+          <span id="statusText">Tekshirilmoqda...</span>
+        </div>
+        <div class="badge">FastAPI</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('scanner', this)">📷 Scanner</button>
+    <button class="tab-btn" onclick="switchTab('history', this)">🕘 Tarix</button>
+  </div>
+
+  <!-- SCANNER TAB -->
+  <div class="tab-content active" id="tab-scanner">
+    <div class="hero">
+      <h1>Scan. Enhance.<br><span class="highlight">Export to PDF.</span></h1>
+      <p>Rasm yuklang — backend yaxshilab PDF yaratadi va tarixda saqlaydi.</p>
+    </div>
+
+    <div class="workspace">
+      <div>
+        <div class="upload-zone" id="uploadZone">
+          <span class="upload-icon">🗂️</span>
+          <h3>Drop your document here</h3>
+          <p>Supports JPG, PNG, WEBP · Max 20MB</p>
+          <button class="btn-upload" onclick="document.getElementById('fileInput').click()">＋ Choose File</button>
+          <input type="file" id="fileInput" accept="image/*" multiple>
+        </div>
+
+        <div class="preview-area" id="previewArea">
+          <div class="preview-header">
+            <span class="preview-label">// Preview</span>
+            <button class="btn-reset" onclick="resetAll()">✕ Reset</button>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="mainCanvas"></canvas>
+            <div class="processing-overlay" id="processingOverlay">
+              <div class="spinner"></div>
+              <div class="processing-text" id="processingText">ISHLANMOQDA...</div>
+            </div>
+          </div>
+          <div class="stats" id="statsBar" style="display:none;">
+            <div class="stat"><div class="stat-value" id="statW">—</div><div class="stat-label">Width</div></div>
+            <div class="stat"><div class="stat-value" id="statH">—</div><div class="stat-label">Height</div></div>
+            <div class="stat"><div class="stat-value" id="statPages">1</div><div class="stat-label">Pages</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">// Controls</div>
+
+        <div class="mode-indicator" id="modeIndicator">
+          <div class="mode-dot yellow" id="modeDot"></div>
+          <span id="modeText">Backend tekshirilmoqda...</span>
+        </div>
+
+        <div id="pagesSection" style="display:none;">
+          <div class="control-label" style="margin-bottom:8px;">Pages</div>
+          <div class="pages-list" id="pagesList"></div>
+          <button class="btn-add-page" onclick="document.getElementById('fileInput').click()">＋ Sahifa qo'shish</button>
+        </div>
+
+        <div class="control-label" style="margin-bottom:10px;">Quick Presets</div>
+        <div class="presets">
+          <button class="preset-btn active" onclick="applyPreset('auto', this)">⚡ Auto</button>
+          <button class="preset-btn" onclick="applyPreset('document', this)">📑 Document</button>
+          <button class="preset-btn" onclick="applyPreset('photo', this)">🖼️ Photo</button>
+          <button class="preset-btn" onclick="applyPreset('bw', this)">⬛ B&W</button>
+        </div>
+
+        <div class="control-group">
+          <div class="control-label">Brightness <span class="control-value" id="brightnessVal">110</span></div>
+          <input type="range" id="brightness" min="50" max="200" value="110" oninput="updateSlider('brightness')">
+        </div>
+        <div class="control-group">
+          <div class="control-label">Contrast <span class="control-value" id="contrastVal">130</span></div>
+          <input type="range" id="contrast" min="50" max="250" value="130" oninput="updateSlider('contrast')">
+        </div>
+        <div class="control-group">
+          <div class="control-label">Sharpness <span class="control-value" id="sharpnessVal">60</span></div>
+          <input type="range" id="sharpness" min="0" max="100" value="60" oninput="updateSlider('sharpness')">
+        </div>
+        <div class="control-group">
+          <div class="control-label">Noise Reduce <span class="control-value" id="noiseVal">30</span></div>
+          <input type="range" id="noise" min="0" max="100" value="30" oninput="updateSlider('noise')">
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="toggle-row">
+          <span class="toggle-label">Grayscale Mode</span>
+          <label class="toggle"><input type="checkbox" id="grayscaleToggle" onchange="applyFilters()"><div class="toggle-slider"></div></label>
+        </div>
+        <div class="toggle-row">
+          <span class="toggle-label">Shadow Remove</span>
+          <label class="toggle"><input type="checkbox" id="shadowToggle" checked onchange="applyFilters()"><div class="toggle-slider"></div></label>
+        </div>
+
+        <div class="divider"></div>
+
+        <button class="btn-enhance" id="enhanceBtn" onclick="applyFilters()" disabled>✦ Ko'rib chiqish</button>
+        <button class="btn-download" id="downloadBtn" onclick="exportPDF()" disabled>⬇ PDF Yaratish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- HISTORY TAB -->
+  <div class="tab-content" id="tab-history">
+    <div class="history-header">
+      <div class="history-title">PDF Tarix</div>
+      <div class="history-actions">
+        <button class="btn-sm" onclick="loadHistory()">↻ Yangilash</button>
+        <button class="btn-sm danger" onclick="clearHistory()">🗑 Barchasini o'chirish</button>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card"><div class="stat-card-value" id="hTotalScans">—</div><div class="stat-card-label">Jami Scan</div></div>
+      <div class="stat-card"><div class="stat-card-value" id="hTotalPages">—</div><div class="stat-card-label">Jami Sahifa</div></div>
+      <div class="stat-card"><div class="stat-card-value" id="hTotalSize">—</div><div class="stat-card-label">Hajm (MB)</div></div>
+    </div>
+
+    <input type="text" class="search-box" placeholder="🔍 Qidirish..." id="searchBox" oninput="searchHistory(this.value)">
+    <div class="history-list" id="historyList"><div class="loading-state">⏳ Yuklanmoqda...</div></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const API = 'http://127.0.0.1:8000';
+  let pages = [], currentPageIndex = 0, isOnline = false, currentPreset = 'auto', searchTimer = null;
+
+  // ── API Status ───────────────────────────────────────────────
+  async function checkAPI() {
+    try {
+      const res = await fetch(`${API}/`, { signal: AbortSignal.timeout(2000) });
+      if (res.ok) {
+        isOnline = true;
+        document.getElementById('statusDot').className = 'status-dot online';
+        document.getElementById('statusText').textContent = 'Backend online ✅';
+        document.getElementById('modeDot').className = 'mode-dot green';
+        document.getElementById('modeText').textContent = 'Backend bilan ulangan';
+        document.getElementById('downloadBtn').textContent = '⬇ PDF Yaratish (Server)';
+      } else throw new Error();
+    } catch {
+      isOnline = false;
+      document.getElementById('statusDot').className = 'status-dot offline';
+      document.getElementById('statusText').textContent = 'Backend offline';
+      document.getElementById('modeDot').className = 'mode-dot yellow';
+      document.getElementById('modeText').textContent = 'Lokal rejim (server yo\'q)';
+      document.getElementById('downloadBtn').textContent = '⬇ PDF Yaratish (Lokal)';
+    }
+  }
+  checkAPI();
+  setInterval(checkAPI, 8000);
+
+  // ── Tabs ─────────────────────────────────────────────────────
+  function switchTab(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + name).classList.add('active');
+    if (name === 'history') loadHistory();
+  }
+
+  // ── File handling ────────────────────────────────────────────
+  const zone = document.getElementById('uploadZone');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+  zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); handleFiles(e.dataTransfer.files); });
+  zone.addEventListener('click', () => document.getElementById('fileInput').click());
+  document.getElementById('fileInput').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+
+  function handleFiles(files) {
+    Array.from(files).forEach(file => {
+      if (!file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+          pages.push({ img, file, enhanced: null });
+          if (pages.length === 1) { showUploadZone(false); currentPageIndex = 0; renderPage(0); }
+          updatePagesList();
+          document.getElementById('statPages').textContent = pages.length;
+          document.getElementById('statsBar').style.display = 'flex';
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function showUploadZone(show) {
+    document.getElementById('uploadZone').style.display = show ? 'block' : 'none';
+    document.getElementById('previewArea').classList.toggle('visible', !show);
+    document.getElementById('pagesSection').style.display = show ? 'none' : 'block';
+    document.getElementById('enhanceBtn').disabled = show;
+  }
+
+  function renderPage(i) {
+    currentPageIndex = i;
+    const p = pages[i], canvas = document.getElementById('mainCanvas'), ctx = canvas.getContext('2d');
+    canvas.width = p.img.naturalWidth; canvas.height = p.img.naturalHeight;
+    ctx.drawImage(p.img, 0, 0);
+    document.getElementById('statW').textContent = p.img.naturalWidth + 'px';
+    document.getElementById('statH').textContent = p.img.naturalHeight + 'px';
+    applyFilters();
+  }
+
+  function updatePagesList() {
+    const list = document.getElementById('pagesList');
+    list.innerHTML = '';
+    pages.forEach((p, i) => {
+      const item = document.createElement('div');
+      item.className = 'page-item';
+      if (i === currentPageIndex) item.style.borderColor = 'var(--accent)';
+      const thumb = document.createElement('canvas');
+      thumb.className = 'page-thumb'; thumb.width = 28; thumb.height = 28;
+      thumb.getContext('2d').drawImage(p.img, 0, 0, 28, 28);
+      const name = document.createElement('span');
+      name.className = 'page-name'; name.textContent = `Page ${i + 1}`;
+      const rm = document.createElement('button');
+      rm.className = 'page-remove'; rm.textContent = '×';
+      rm.onclick = e => { e.stopPropagation(); removePage(i); };
+      item.appendChild(thumb); item.appendChild(name); item.appendChild(rm);
+      item.onclick = () => renderPage(i);
+      list.appendChild(item);
+    });
+  }
+
+  function removePage(i) {
+    pages.splice(i, 1);
+    if (!pages.length) { resetAll(); return; }
+    currentPageIndex = Math.min(currentPageIndex, pages.length - 1);
+    renderPage(currentPageIndex); updatePagesList();
+    document.getElementById('statPages').textContent = pages.length;
+  }
+
+  // ── Filters (preview) ────────────────────────────────────────
+  function updateSlider(id) { document.getElementById(id + 'Val').textContent = document.getElementById(id).value; applyFilters(); }
+
+  function applyPreset(name, btn) {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active'); currentPreset = name;
+    const p = { auto:{b:110,c:130,s:60,n:30,g:false,sh:true}, document:{b:120,c:160,s:80,n:50,g:true,sh:true}, photo:{b:105,c:110,s:40,n:20,g:false,sh:false}, bw:{b:115,c:180,s:70,n:60,g:true,sh:true} }[name];
+    setSlider('brightness',p.b); setSlider('contrast',p.c); setSlider('sharpness',p.s); setSlider('noise',p.n);
+    document.getElementById('grayscaleToggle').checked = p.g;
+    document.getElementById('shadowToggle').checked = p.sh;
+    applyFilters();
+  }
+
+  function setSlider(id, val) { document.getElementById(id).value = val; document.getElementById(id+'Val').textContent = val; }
+
+  function applyFilters() {
+    if (!pages.length) return;
+    const page = pages[currentPageIndex], canvas = document.getElementById('mainCanvas'), ctx = canvas.getContext('2d');
+    canvas.width = page.img.naturalWidth; canvas.height = page.img.naturalHeight;
+    ctx.drawImage(page.img, 0, 0);
+    const bV = parseInt(document.getElementById('brightness').value);
+    const cV = parseInt(document.getElementById('contrast').value);
+    const sV = parseInt(document.getElementById('sharpness').value);
+    const gs = document.getElementById('grayscaleToggle').checked;
+    const sh = document.getElementById('shadowToggle').checked;
+    let id = ctx.getImageData(0, 0, canvas.width, canvas.height), d = id.data;
+    if (sh) { let mn=255; for(let i=0;i<d.length;i+=4) mn=Math.min(mn,d[i],d[i+1],d[i+2]); for(let i=0;i<d.length;i+=4){d[i]=Math.min(255,d[i]-mn*.5);d[i+1]=Math.min(255,d[i+1]-mn*.5);d[i+2]=Math.min(255,d[i+2]-mn*.5);} }
+    const bF=bV/100, cF=(259*(cV+255))/(255*(259-cV));
+    for(let i=0;i<d.length;i+=4){d[i]=clamp(cF*(d[i]*bF-128)+128);d[i+1]=clamp(cF*(d[i+1]*bF-128)+128);d[i+2]=clamp(cF*(d[i+2]*bF-128)+128);}
+    if(gs){for(let i=0;i<d.length;i+=4){const g=.299*d[i]+.587*d[i+1]+.114*d[i+2];d[i]=d[i+1]=d[i+2]=g;}}
+    ctx.putImageData(id, 0, 0);
+    if(sV>0){const sid=ctx.getImageData(0,0,canvas.width,canvas.height);ctx.putImageData(sharpen(sid,sV/100),0,0);}
+    page.enhanced = canvas.toDataURL('image/jpeg', 0.95);
+    document.getElementById('downloadBtn').disabled = false;
+  }
+
+  function clamp(v){return Math.max(0,Math.min(255,v));}
+  function sharpen(id,amt){
+    const w=id.width,h=id.height,src=id.data,out=new ImageData(w,h),dst=out.data,k=[0,-amt,0,-amt,1+4*amt,-amt,0,-amt,0];
+    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=(y*w+x)*4;for(let c=0;c<3;c++){let v=0;for(let ky=-1;ky<=1;ky++)for(let kx=-1;kx<=1;kx++)v+=src[((y+ky)*w+(x+kx))*4+c]*k[(ky+1)*3+(kx+1)];dst[i+c]=clamp(v);}dst[i+3]=src[i+3];}
+    for(let i=0;i<src.length;i++)if(dst[i]===0&&src[i]!==0)dst[i]=src[i];
+    return out;
+  }
+
+  // ── Export PDF ───────────────────────────────────────────────
+  async function exportPDF() {
+    if (!pages.length) return;
+    const overlay = document.getElementById('processingOverlay');
+    const pText = document.getElementById('processingText');
+    overlay.classList.add('active');
+    document.getElementById('downloadBtn').disabled = true;
+
+    try {
+      if (isOnline) {
+        // ✅ Backend rejimi
+        pText.textContent = 'SERVERGA YUBORILMOQDA...';
+        const form = new FormData();
+        pages.forEach(p => form.append('files', p.file));
+        form.append('preset', currentPreset);
+        form.append('brightness', (parseInt(document.getElementById('brightness').value)/100).toFixed(2));
+        form.append('contrast',   (parseInt(document.getElementById('contrast').value)/100).toFixed(2));
+        form.append('sharpness',  (parseInt(document.getElementById('sharpness').value)/25).toFixed(2));
+        form.append('noise_reduce', document.getElementById('noiseVal').value > 10 ? 'true' : 'false');
+        form.append('grayscale',  document.getElementById('grayscaleToggle').checked.toString());
+        form.append('shadow_remove', document.getElementById('shadowToggle').checked.toString());
+
+        pText.textContent = 'PDF YARATILMOQDA...';
+        const res = await fetch(`${API}/api/scan/export`, { method: 'POST', body: form });
+        if (!res.ok) { const e = await res.json(); throw new Error(e.detail || 'Server xatosi'); }
+        const result = await res.json();
+
+        pText.textContent = 'YUKLAB OLINMOQDA...';
+        const dl = await fetch(`${API}/api/scan/download/${result.pdf_filename}`);
+        const blob = await dl.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href=url; a.download=result.pdf_filename; a.click();
+        URL.revokeObjectURL(url);
+        showToast(`✓ PDF tayyor — ${result.page_count} sahifa · ${result.file_size_kb} KB`);
+
+      } else {
+        // 🟡 Lokal rejim
+        pText.textContent = 'LOKAL PDF...';
+        await localExportPDF();
+      }
+    } catch(e) {
+      showToast('⚠ Xato: ' + e.message, true);
+    }
+    overlay.classList.remove('active');
+    document.getElementById('downloadBtn').disabled = false;
+  }
+
+  async function localExportPDF() {
+    if (!window.jspdf) {
+      await new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+        s.onload = res; s.onerror = rej;
+        document.head.appendChild(s);
+      });
+    }
+    const { jsPDF } = window.jspdf;
+    applyFilters(); await new Promise(r => setTimeout(r, 80));
+    const fi = new Image(); fi.src = pages[0].enhanced||pages[0].img.src;
+    await new Promise(r=>{fi.onload=r;if(fi.complete)r();});
+    const pdf = new jsPDF({ orientation: fi.width>fi.height?'landscape':'portrait', unit:'px', format:[fi.width,fi.height] });
+    for(let i=0;i<pages.length;i++){
+      if(i>0){const p=pages[i];const c=document.createElement('canvas');c.width=p.img.naturalWidth;c.height=p.img.naturalHeight;c.getContext('2d').drawImage(p.img,0,0);p.enhanced=c.toDataURL('image/jpeg',0.95);}
+      const du=pages[i].enhanced||pages[i].img.src;const pi=new Image();pi.src=du;
+      await new Promise(r=>{pi.onload=r;if(pi.complete)r();});
+      if(i>0)pdf.addPage([pi.width,pi.height],pi.width>pi.height?'landscape':'portrait');
+      pdf.addImage(du,'JPEG',0,0,pi.width,pi.height);
+    }
+    pdf.save('scanpro_document.pdf');
+    showToast(`✓ Lokal PDF — ${pages.length} sahifa`);
+  }
+
+  // ── History ──────────────────────────────────────────────────
+  async function loadHistory(search='') {
+    if (!isOnline) {
+      document.getElementById('historyList').innerHTML = '<div class="empty-state"><div class="empty-icon">🔌</div><p>Backend offline. Serverni ishga tushiring: <code>uvicorn main:app --reload</code></p></div>';
+      ['hTotalScans','hTotalPages','hTotalSize'].forEach(id => document.getElementById(id).textContent = '—');
+      return;
+    }
+    document.getElementById('historyList').innerHTML = '<div class="loading-state">⏳ Yuklanmoqda...</div>';
+    try {
+      const url = `${API}/api/history/?limit=20${search?'&search='+encodeURIComponent(search):''}`;
+      const [hRes, sRes] = await Promise.all([fetch(url), fetch(`${API}/api/history/stats/summary`)]);
+      const data = await hRes.json(), stats = await sRes.json();
+      document.getElementById('hTotalScans').textContent = stats.total_scans;
+      document.getElementById('hTotalPages').textContent = stats.total_pages;
+      document.getElementById('hTotalSize').textContent = stats.total_size_mb;
+      renderHistoryList(data.scans);
+    } catch(e) {
+      document.getElementById('historyList').innerHTML = `<div class="empty-state"><div class="empty-icon">⚠️</div><p>Xatolik: ${e.message}</p></div>`;
+    }
+  }
+
+  function renderHistoryList(scans) {
+    if (!scans.length) { document.getElementById('historyList').innerHTML = '<div class="empty-state"><div class="empty-icon">📂</div><p>Hali hech qanday skan yo\'q</p></div>'; return; }
+    document.getElementById('historyList').innerHTML = scans.map(s => `
+      <div class="history-item">
+        <div class="history-item-icon">📄</div>
+        <div class="history-item-info">
+          <div class="history-item-name">${s.original}</div>
+          <div class="history-item-meta">${s.page_count} sahifa · ${s.file_size_kb} KB · ${formatDate(s.created_at)}</div>
+        </div>
+        <div class="history-item-actions">
+          ${s.available ? `<button class="btn-sm" onclick="dlHistoryPDF('${s.filename}')">⬇ PDF</button>` : '<span style="font-size:10px;color:var(--text-muted)">Yo\'q</span>'}
+          <button class="btn-sm danger" onclick="deleteItem(${s.id}, this)">🗑</button>
+        </div>
+      </div>`).join('');
+  }
+
+  async function dlHistoryPDF(fn) {
+    const r = await fetch(`${API}/api/scan/download/${fn}`);
+    const b = await r.blob(), url = URL.createObjectURL(b), a = document.createElement('a');
+    a.href=url; a.download=fn; a.click(); URL.revokeObjectURL(url);
+    showToast('✓ PDF yuklab olindi');
+  }
+
+  async function deleteItem(id, btn) {
+    if (!confirm('O\'chirishni tasdiqlaysizmi?')) return;
+    btn.disabled = true;
+    const r = await fetch(`${API}/api/history/${id}`, {method:'DELETE'});
+    r.ok ? (showToast('✓ O\'chirildi'), loadHistory()) : showToast('⚠ Xatolik', true);
+  }
+
+  async function clearHistory() {
+    if (!confirm('Barcha tarixni o\'chirasizmi?')) return;
+    const r = await fetch(`${API}/api/history/`, {method:'DELETE'});
+    r.ok ? (showToast('✓ Tarix tozalandi'), loadHistory()) : showToast('⚠ Xatolik', true);
+  }
+
+  function searchHistory(v) { clearTimeout(searchTimer); searchTimer = setTimeout(()=>loadHistory(v), 400); }
+
+  function formatDate(dt) {
+    if (!dt) return '—';
+    return new Date(dt).toLocaleString('uz-UZ', {day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  }
+
+  function resetAll() {
+    pages=[]; currentPageIndex=0;
+    showUploadZone(true);
+    document.getElementById('enhanceBtn').disabled=true;
+    document.getElementById('downloadBtn').disabled=true;
+    document.getElementById('pagesSection').style.display='none';
+    document.getElementById('statsBar').style.display='none';
+    document.getElementById('pagesList').innerHTML='';
+    const c=document.getElementById('mainCanvas');
+    c.getContext('2d').clearRect(0,0,c.width,c.height);
+  }
+
+  function showToast(msg, isError=false) {
+    const t=document.getElementById('toast');
+    t.textContent=msg; t.className='toast'+(isError?' error':'');
+    t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3500);
+  }
+</script>
+</body>
+</html>
